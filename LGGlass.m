@@ -34,6 +34,7 @@ static const LGStyle kStyles[] = {
     { "Keyboard",       20.0, 1.5, 1.0,  0.35, 0.35 },
     { "Alerts",         18.0, 1.5, 1.0,  0.30, 0.50 },
     { "TabBar",         14.0, 1.6, 1.0,  0.14, 0.55 },
+    { "TabBarLens",      6.0, 1.8, 1.0,  0.06, 0.85 },
 };
 
 static const LGStyle *LGStyleForPrefix(NSString *prefix) {
@@ -263,7 +264,8 @@ static BOOL LGUseMetal(NSString *prefix) {
     if (!sMetalReady || !LGPrefBool(@"Metal.Enabled", YES)) return NO;
     // defaults: one-off big surfaces get Metal; many small ones (folder icons, keypad buttons) stay on the cheap blur
     BOOL fallback = [prefix isEqualToString:@"Dock"] || [prefix isEqualToString:@"Banner"] ||
-                    [prefix isEqualToString:@"OpenFolder"] || [prefix isEqualToString:@"Notification"];
+                    [prefix isEqualToString:@"OpenFolder"] || [prefix isEqualToString:@"Notification"] ||
+                    [prefix isEqualToString:@"TabBarLens"];
     return LGPrefBool([prefix stringByAppendingString:@".Metal"], fallback);
 }
 
