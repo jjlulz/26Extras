@@ -46,7 +46,17 @@ static CGRect LGTBPillFrame(UITabBar *bar) {
     CGFloat available = MAX(0.0, width - sideInset * 2.0);
     CGFloat intrinsic = count ? slot * count + edge * 2.0 : available;
     CGFloat pillWidth = MIN(available, intrinsic);
-    CGRect rect = CGRectMake((width - pillWidth) * 0.5, (contentHeight - height) * 0.5, pillWidth, height);
+    CGFloat top = (contentHeight - height) * 0.5;
+    // fit the capsule to where the stock buttons really are, so icons and labels stay inside it
+    NSArray<UIView *> *buttons = LGTBButtons(bar);
+    if (buttons.count) {
+        CGRect united = CGRectNull;
+        for (UIView *button in buttons) united = CGRectUnion(united, button.frame);
+        CGFloat y = MAX(0.0, CGRectGetMinY(united));
+        CGFloat h = MIN(contentHeight - y, CGRectGetHeight(united));
+        if (h >= 26.0) { top = y; height = h; }
+    }
+    CGRect rect = CGRectMake((width - pillWidth) * 0.5, top, pillWidth, height);
     return CGRectMake(LGPortPixel(bar, rect.origin.x), LGPortPixel(bar, rect.origin.y),
                       LGPortPixel(bar, rect.size.width), LGPortPixel(bar, rect.size.height));
 }
@@ -89,7 +99,9 @@ static void LGTBUpdateHighlight(UITabBar *bar, UIView *host, CGRect pill) {
     CGRect target = CGRectMake(LGPortPixel(bar, CGRectGetMidX(button.frame) - w * 0.5),
                                LGPortPixel(bar, CGRectGetMinY(pill) + 3.0),
                                LGPortPixel(bar, w), LGPortPixel(bar, h));
-    highlight.layer.cornerRadius = h * 0.5;
+    CGRect limit = CGRectInset(pill, 1.0, 1.0);
+    if (!CGRectIsNull(CGRectIntersection(target, limit))) target = CGRectIntersection(target, limit);
+    highlight.layer.cornerRadius = CGRectGetHeight(target) * 0.5;
     if (CGRectEqualToRect(highlight.frame, target)) return;
 
     NSNumber *last = objc_getAssociatedObject(bar, kLGTBLast);
