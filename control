@@ -1,9 +1,9 @@
-Package: com.26extras.tweak
+Package: com.jjlulz.26Extras
 Name: 26Extras
 Depends: mobilesubstrate, firmware (>= 12.0), firmware (<< 13.0)
 Architecture: iphoneos-arm
 Description: Liquid-glass style HUD, Control Center, tab bar and lock clock for iOS 12 (A8-friendly)
-Maintainer: you
-Author: you
+Maintainer: jjlulz
+Author: jjlulz
 Section: Tweaks
-Version: 0.1.0
+Version: 0.1~release
