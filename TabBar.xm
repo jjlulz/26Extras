@@ -198,10 +198,45 @@ static BOOL LGTBAllowed(void);
 static NSArray<UIView *> *LGTBButtons(UITabBar *bar);
 static CGRect LGTBLensFrame(UITabBar *bar, UIView *button, CGRect pill);
 
+// Select a tab after a drag. A bar owned by a UITabBarController must NEVER have selectedItem set
+// directly (UIKit raises "directly modifying a tab bar managed by a tab bar controller"), so those
+// go through the controller. Only a standalone bar is selected directly.
+static void LGTBSelectIndex(UITabBar *bar, NSUInteger index) {
+    UITabBarItem *item = index < bar.items.count ? bar.items[index] : nil;
+    if (!item || bar.selectedItem == item) return;
+
+    UITabBarController *controller = nil;
+    for (UIResponder *r = bar; r; r = r.nextResponder)
+        if ([r isKindOfClass:UITabBarController.class]) { controller = (UITabBarController *)r; break; }
+    if (!controller && [bar.delegate isKindOfClass:UITabBarController.class])
+        controller = (UITabBarController *)bar.delegate;
+
+    @try {
+        if (controller) {
+            NSArray<UIViewController *> *controllers = controller.viewControllers;
+            if (controllers.count != bar.items.count || index >= controllers.count) return;   // "More" tab etc.
+            UIViewController *target = controllers[index];
+            id<UITabBarControllerDelegate> delegate = controller.delegate;
+            if ([delegate respondsToSelector:@selector(tabBarController:shouldSelectViewController:)] &&
+                ![delegate tabBarController:controller shouldSelectViewController:target]) return;
+            controller.selectedIndex = index;
+            if ([delegate respondsToSelector:@selector(tabBarController:didSelectViewController:)])
+                [delegate tabBarController:controller didSelectViewController:target];
+            return;
+        }
+        bar.selectedItem = item;
+        id<UITabBarDelegate> delegate = bar.delegate;
+        if ([delegate respondsToSelector:@selector(tabBar:didSelectItem:)])
+            [delegate tabBar:bar didSelectItem:item];
+    } @catch (NSException *exception) {
+        LGLog(@"TabBar select failed: %@", exception);
+    }
+}
+
 @interface LG26TabTouch : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UITabBar *bar;
 @property (nonatomic) BOOL active;
-- (void)handle:(UIPanGestureRecognizer *)gesture;
+- (void)handle:(UILongPressGestureRecognizer *)gesture;
 @end
 
 @implementation LG26TabTouch
@@ -221,7 +256,7 @@ static CGRect LGTBLensFrame(UITabBar *bar, UIView *button, CGRect pill);
     } else move();
 }
 
-- (void)handle:(UIPanGestureRecognizer *)gesture {
+- (void)handle:(UILongPressGestureRecognizer *)gesture {
     UITabBar *bar = self.bar;
     LG26LensView *lens = bar ? objc_getAssociatedObject(bar, kLGTBHighlight) : nil;
     UIView *host = bar ? objc_getAssociatedObject(bar, kLGTBHost) : nil;
@@ -257,20 +292,11 @@ static CGRect LGTBLensFrame(UITabBar *bar, UIView *button, CGRect pill);
                                 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                              animations:^{ lens.frame = target; } completion:nil];
             [lens setLifted:NO animated:YES completion:nil];
-            // This recognizer is drag-only: ordinary taps stay on UIKit's button path.
-            // Revalidate the item because an app may rebuild its tabs during a drag.
-            UITabBarItem *item = nearest < bar.items.count ? bar.items[nearest] : nil;
+            // a plain tap is selected by the stock button; only a drag needs us to select it
             __weak UITabBar *weakBar = bar;
             dispatch_async(dispatch_get_main_queue(), ^{
                 UITabBar *strong = weakBar;
-                if (!strong || !item ||
-                    ![strong.items containsObject:item] ||
-                    strong.selectedItem == item) return;
-
-                strong.selectedItem = item;
-                id<UITabBarDelegate> delegate = strong.delegate;
-                if ([delegate respondsToSelector:@selector(tabBar:didSelectItem:)])
-                    [delegate tabBar:strong didSelectItem:item];
+                if (strong) LGTBSelectIndex(strong, nearest);
             });
             break;
         }
@@ -382,13 +408,11 @@ static void LGTBInstallGesture(UITabBar *bar) {
     if (objc_getAssociatedObject(bar, kLGTBGesture)) return;
     LG26TabTouch *touch = [LG26TabTouch new];
     touch.bar = bar;
-    // A pan recognizer only begins after the finger moves. Ordinary taps therefore
-    // remain entirely owned by UITabBar's stock buttons; the custom path is drag-only.
-    UIPanGestureRecognizer *gesture =
-        [[UIPanGestureRecognizer alloc] initWithTarget:touch action:@selector(handle:)];
-    gesture.minimumNumberOfTouches = 1;
-    gesture.maximumNumberOfTouches = 1;
-    gesture.cancelsTouchesInView = YES;
+    UILongPressGestureRecognizer *gesture =
+        [[UILongPressGestureRecognizer alloc] initWithTarget:touch action:@selector(handle:)];
+    gesture.minimumPressDuration = 0.0;
+    gesture.allowableMovement = CGFLOAT_MAX;   // keep tracking while dragging across tabs
+    gesture.cancelsTouchesInView = NO;
     gesture.delaysTouchesBegan = NO;
     gesture.delaysTouchesEnded = NO;
     gesture.delegate = touch;
